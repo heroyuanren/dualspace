@@ -1,0 +1,15 @@
+# Signing key — never commit
+*.keystore
+*.jks
+
+# Build outputs
+build/
+*.apk
+*.aab
+*.dex
+*.class
+
+# Local / editor
+.DS_Store
+.idea/
+*.iml

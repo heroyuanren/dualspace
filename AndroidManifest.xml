@@ -1,0 +1,154 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="com.yibo.dualspace"
+    android:versionCode="22"
+    android:versionName="3.2">
+
+    <uses-sdk
+        android:minSdkVersion="28"
+        android:targetSdkVersion="34" />
+
+    <uses-feature
+        android:name="android.software.managed_users"
+        android:required="false" />
+    <uses-feature
+        android:name="android.hardware.touchscreen"
+        android:required="false" />
+
+    <!-- 列出手机上已安装的应用，供选择双开。不申请网络权限。 -->
+    <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
+    <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
+    <!-- CrossProfileApps 直达双开空间内部 BridgeActivity（API 30+），
+         配合 application 的 crossProfile 属性与资料所有者的
+         setCrossProfilePackages 授权。低版本系统忽略此权限。 -->
+    <uses-permission android:name="android.permission.INTERACT_ACROSS_PROFILES" />
+    <!-- v2.2 兜底双开：主方法失败时用 PackageInstaller 把
+         base+分包 APK 装进双开空间。资料所有者通常免系统确认；
+         若系统要求，会弹确认页。只装用户选的应用原包。 -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- v2.4 前台双开保活：CloneService 以 dataSync 类型前台
+         服务执行安装，防止 cached-app freezer 冻结内部进程。
+         通知权限只用于进度通知，拒绝不影响双开。 -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+    <application
+        android:label="@string/app_name"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher"
+        android:allowBackup="false"
+        android:crossProfile="true"
+        android:supportsRtl="true"
+        android:theme="@style/AppTheme">
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:launchMode="singleTop"
+            android:configChanges="orientation|screenSize|keyboardHidden|fontScale|uiMode|locale|density">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!-- 跨空间桥：个人版这份运行时被组件禁用，请求只落到
+             双开空间内部那份。bind 模式交回 WorkService 的
+             Messenger；op 模式单次执行（兜底）；pair_reset
+             重新配对。旧版 CLONE action 保留兼容。 -->
+        <activity
+            android:name=".BridgeActivity"
+            android:exported="true"
+            android:launchMode="singleTop"
+            android:configChanges="orientation|screenSize|keyboardHidden|fontScale|uiMode|locale|density"
+            android:excludeFromRecents="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="com.yibo.dualspace.action.BRIDGE" />
+                <action android:name="com.yibo.dualspace.action.CLONE" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+
+        <!-- v3.1 分享接收器（个人版）：分身截图分享到这里，
+             保存到日常相册 Pictures/双开空间。内部版运行时
+             被组件禁用，避免分享面板出现两个同名入口。 -->
+        <activity
+            android:name=".ShareReceiverActivity"
+            android:label="保存到日常相册"
+            android:exported="true"
+            android:launchMode="singleTop"
+            android:excludeFromRecents="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="image/*" />
+            </intent-filter>
+        </activity>
+
+        <!-- 桌面分身快捷方式入口（个人版）。 -->
+        <activity
+            android:name=".ShortcutActivity"
+            android:exported="true"
+            android:launchMode="singleTop"
+            android:configChanges="orientation|screenSize|keyboardHidden|fontScale|uiMode|locale|density"
+            android:excludeFromRecents="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
+        <!-- 双开空间内部的操作服务（Messenger 主通道）。
+             不导出：binder 只经 BridgeActivity 交给个人版，
+             且每个操作都要配对密钥。 -->
+        <service
+            android:name=".WorkService"
+            android:exported="false" />
+
+        <!-- v2.4 双开前台服务（内部）：安装保活+进度通知。 -->
+        <service
+            android:name=".CloneService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+
+        <!-- v2.4 个人版 APK 转发（不导出，Uri 授权才可读）。 -->
+        <provider
+            android:name=".ApkProvider"
+            android:authorities="com.yibo.dualspace.apkprovider"
+            android:exported="false"
+            android:grantUriPermissions="true" />
+
+        <!-- v2.2 兜底安装状态回送（不导出，只认登记过的 session）。 -->
+        <receiver
+            android:name=".InstallStatusReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.yibo.dualspace.action.INSTALL_STATUS" />
+            </intent-filter>
+        </receiver>
+
+        <!-- v3.2 取消双开卸载状态回送（不导出，只认登记包名）。 -->
+        <receiver
+            android:name=".UninstallStatusReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.yibo.dualspace.action.UNINSTALL_STATUS" />
+            </intent-filter>
+        </receiver>
+
+        <receiver
+            android:name=".AdminReceiver"
+            android:label="@string/app_name"
+            android:description="@string/admin_description"
+            android:permission="android.permission.BIND_DEVICE_ADMIN"
+            android:exported="true">
+            <meta-data
+                android:name="android.app.device_admin"
+                android:resource="@xml/device_admin" />
+            <intent-filter>
+                <action android:name="android.app.action.DEVICE_ADMIN_ENABLED" />
+                <action android:name="android.app.action.PROFILE_PROVISIONING_COMPLETE" />
+            </intent-filter>
+        </receiver>
+    </application>
+</manifest>
